@@ -1,3 +1,4 @@
+import 'session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'register_screen.dart';
@@ -137,7 +138,8 @@ class AccountLink extends StatelessWidget {
 }
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final String? registered;
+  const LoginScreen({super.key,this.registered});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -151,6 +153,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final passwordController = TextEditingController();
 
   bool hidePassword = true;
+  @override
+  void initState(){
+    super.initState();
+    emailController.text=widget.registered ?? '';
+  }
 
   @override
   void dispose() {
@@ -187,19 +194,41 @@ class _LoginScreenState extends State<LoginScreen> {
     return null;
   }
 
-  // Validate the login form
-  void signIn() {
-    if (!formKey.currentState!.validate()) {
-      return;
+  bool busy = false;
+
+  Future<void> signIn() async {
+    if (busy || !formKey.currentState!.validate()) return;
+    final email=emailController.text.trim().toLowerCase();
+    final password=passwordController.text;
+    setState(()=>busy=true);
+    try {
+      final challenge=await api('challenge',{'email':email});
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      String entry='';
+      final answer=await showDialog<String>(context:context,builder:(dialog)=>AlertDialog(
+        title:const Text('Quick check'),
+        content:TextField(autofocus:true,keyboardType:TextInputType.number,
+          inputFormatters:[FilteringTextInputFormatter.digitsOnly],maxLength:2,
+          decoration:InputDecoration(labelText:"${challenge['question']} = ?"),
+          onChanged:(v)=>entry=v),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('Cancel')),
+          FilledButton(onPressed:()=>Navigator.pop(dialog,entry),child:const Text('Sign in')),
+        ],
+      ));
+      if (!mounted || answer==null) return;
+      final result=await api('login',{'email':email,'password':password,'answer':answer,
+        'proof':challenge['proof'],'until':challenge['until']});
+      if (!mounted) return;
+      await vault.write(key:'session',value:result['token'] as String);
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route)=>route.isFirst);
+      signedIn.value++;
+    } catch(e) {
+      if(mounted) showNotice(context,e is StateError ? e.message : 'Could not sign in. Check your connection.');
+    } finally {
+      if(mounted) setState(()=>busy=false);
     }
-
-    FocusScope.of(context).unfocus();
-
-    // PHP authentication will be connected here later.
-    showNotice(
-      context,
-      'Form checked. Online sign-in is not connected yet.',
-    );
   }
 
   // Shared design for input fields
@@ -393,10 +422,10 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: 12),
 
           FilledButton(
-            onPressed: signIn,
+            onPressed: busy ? null : signIn,
 
-            child: const Text(
-              'Sign In',
+            child: Text(
+              busy ? 'Signing in…' : 'Sign In',
             ),
           ),
 
@@ -436,6 +465,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
         const SizedBox(height: 28),
 
+        if(widget.registered!=null) const Padding(padding:EdgeInsets.only(bottom:16),
+          child:Text('Student account created. Sign in with your LabLend password.',style:TextStyle(color:berry))),
         buildLoginForm(),
       ],
     );

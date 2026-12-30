@@ -1,3 +1,6 @@
+import 'login_screen.dart' show LoginScreen;
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,19 +40,84 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void register() {
-    if (formKey.currentState!.validate()) {
+  bool busy = false;
+  String? sentTo;
 
-      FocusScope.of(context).unfocus();
+  Future<Map<String, dynamic>> request(String action, Map<String,String> fields) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final req = await client.postUrl(Uri.https('lablend.wasmer.app', '/', {'action': action}));
+      req.followRedirects = false;
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode(fields));
+      final response = await req.close().timeout(const Duration(seconds: 30));
+      final result = jsonDecode(await response.transform(utf8.decoder).join()
+          .timeout(const Duration(seconds: 10))) as Map<String,dynamic>;
+      if (response.statusCode >= 400 || !result.containsKey('message')) {
+        throw StateError(result['message'] ?? 'Registration service unavailable.');
+      }
+      return result;
+    } finally {
+      client.close(force: true);
+    }
+  }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: plum,
-          content: Text(
-            'Form checked. Email verification is not connected yet.',
-          ),
+  Future<String?> prompt(String title, String label, int digits) {
+    String entry = '';
+    return showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          maxLength: digits,
+          decoration: InputDecoration(labelText: label),
+          onChanged: (value) => entry = value,
         ),
-      );
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, entry), child: const Text('Continue')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> register({bool resend = false}) async {
+    if (busy || !formKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    final email = emailController.text.trim().toLowerCase();
+    final fields = {
+      'email': email, 'name': nameController.text.trim(),
+      'student_id': studentIdController.text.trim(), 'password': passwordController.text,
+    };
+    setState(() => busy = true);
+    try {
+      if (sentTo != email || resend) {
+        final challenge = await request('challenge', {'email':email});
+        if (!mounted) return;
+        final answer = await prompt('Quick check', "${challenge['question']} = ?", 2);
+        if (!mounted || answer == null) return;
+        await request('send_code', {
+          'email':email, 'answer':answer, 'proof':challenge['proof'], 'until':challenge['until'],
+        });
+        if (!mounted) return;
+        setState(() => sentTo = email);
+      }
+      final code = await prompt('Check $email (including spam)', '6-digit code · valid 10 min', 6);
+      if (!mounted || code == null) return;
+      await request('register', {...fields,'code':code});
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder:(_)=>LoginScreen(registered:email)), (route)=>route.isFirst);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(error is StateError ? error.message : 'Connection failed. Please try again.'),
+      ));
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -382,7 +450,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Widget buildRegisterButton() {
     return ElevatedButton(
-      onPressed: register,
+      onPressed: busy ? null : () => register(),
 
       style: ElevatedButton.styleFrom(
         backgroundColor: berry,
@@ -395,9 +463,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       ),
 
-      child: const Text(
-        'Continue to verification',
-        style: TextStyle(
+      child: Text(
+        busy ? 'Please wait…' : sentTo == null ? 'Continue to verification' : 'Continue registration',
+        style: const TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.bold,
         ),
@@ -460,6 +528,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(height: 20),
 
                   buildRegisterButton(),
+                  if (sentTo != null)
+                    TextButton(
+                      onPressed: busy ? null : () => register(resend: true),
+                      child: const Text('Request another code after 60 seconds'),
+                    ),
 
                   const SizedBox(height: 12),
 

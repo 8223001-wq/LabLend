@@ -1,3 +1,4 @@
+import 'online_catalog.dart';
 import 'package:flutter/material.dart';
 import 'login_screen.dart';
 import '../demo/demo_role_screen.dart';
@@ -313,6 +314,13 @@ class WelcomeScreen extends StatelessWidget {
         const SizedBox(height: 10),
 
         buildLabs(),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.cloud_outlined),
+          label: const Text("Browse online inventory"),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const OnlineCatalog()),
+          ),
+        ),
 
         const SizedBox(height: 18),
 

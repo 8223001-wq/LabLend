@@ -1,137 +1,161 @@
--- LabLend | Run once in an empty hosted MySQL 8.0.16+ database.
--- Store timestamps in UTC. Weekly windows use campus local time.
+-- LabLend | Wasmer MySQL 8.4 | Structure only. Select an empty database before import.
 SET NAMES utf8mb4;
 
-CREATE TABLE roles (
-  id TINYINT PRIMARY KEY,
-  name VARCHAR(24) NOT NULL UNIQUE
-) ENGINE=InnoDB;
+CREATE TABLE `roles` (
+  `id` tinyint NOT NULL,
+  `name` varchar(24) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE users (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  role_id TINYINT NOT NULL,
-  full_name VARCHAR(120) NOT NULL,
-  student_id VARCHAR(32) UNIQUE,
-  email VARCHAR(254) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
-  verified_at DATETIME NOT NULL,
-  enabled BOOLEAN NOT NULL DEFAULT TRUE,
-  FOREIGN KEY (role_id) REFERENCES roles(id),
-  CHECK ((role_id = 1 AND student_id IS NOT NULL) OR
-         (role_id <> 1 AND student_id IS NULL))
-) ENGINE=InnoDB;
+CREATE TABLE `users` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `role_id` tinyint NOT NULL,
+  `full_name` varchar(120) NOT NULL,
+  `student_id` varchar(32) DEFAULT NULL,
+  `email` varchar(254) NOT NULL,
+  `password_hash` varchar(255) NOT NULL,
+  `verified_at` datetime NOT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT '1',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `email` (`email`),
+  UNIQUE KEY `student_id` (`student_id`),
+  KEY `role_id` (`role_id`),
+  CONSTRAINT `users_ibfk_1` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`),
+  CONSTRAINT `users_chk_1` CHECK ((((`role_id` = 1) and (`student_id` is not null)) or ((`role_id` <> 1) and (`student_id` is null))))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- The API checks CAPTCHA and verifies the email before inserting a user.
-CREATE TABLE email_verifications (
-  email VARCHAR(254) PRIMARY KEY,
-  code_hash VARCHAR(255) NOT NULL,
-  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
-  expires_at DATETIME NOT NULL,
-  consumed_at DATETIME
-) ENGINE=InnoDB;
+CREATE TABLE `email_verifications` (
+  `email` varchar(254) NOT NULL,
+  `code_hash` varchar(255) NOT NULL,
+  `attempts` tinyint unsigned NOT NULL DEFAULT '0',
+  `expires_at` datetime NOT NULL,
+  `consumed_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE sessions (
-  token_hash BINARY(32) PRIMARY KEY,
-  user_id BIGINT NOT NULL,
-  issued_at DATETIME NOT NULL,
-  expires_at DATETIME NOT NULL,
-  revoked_at DATETIME,
-  FOREIGN KEY (user_id) REFERENCES users(id),
-  CHECK (expires_at = DATE_ADD(issued_at, INTERVAL 24 HOUR))
-) ENGINE=InnoDB;
+CREATE TABLE `sessions` (
+  `token_hash` binary(32) NOT NULL,
+  `user_id` bigint NOT NULL,
+  `issued_at` datetime NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `revoked_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`token_hash`),
+  KEY `user_id` (`user_id`),
+  CONSTRAINT `sessions_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
+  CONSTRAINT `sessions_chk_1` CHECK ((`expires_at` = (`issued_at` + interval 24 hour)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE labs (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  name VARCHAR(100) NOT NULL UNIQUE,
-  capacity INT NOT NULL CHECK (capacity > 0)
-) ENGINE=InnoDB;
+CREATE TABLE `labs` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL,
+  `capacity` int NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `name` (`name`),
+  CONSTRAINT `labs_chk_1` CHECK ((`capacity` > 0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE lab_attendants (
-  lab_id INT NOT NULL,
-  user_id BIGINT NOT NULL,
-  PRIMARY KEY (lab_id, user_id),
-  FOREIGN KEY (lab_id) REFERENCES labs(id),
-  FOREIGN KEY (user_id) REFERENCES users(id)
-) ENGINE=InnoDB;
+CREATE TABLE `lab_attendants` (
+  `lab_id` int NOT NULL,
+  `user_id` bigint NOT NULL,
+  PRIMARY KEY (`lab_id`,`user_id`),
+  KEY `user_id` (`user_id`),
+  CONSTRAINT `lab_attendants_ibfk_1` FOREIGN KEY (`lab_id`) REFERENCES `labs` (`id`),
+  CONSTRAINT `lab_attendants_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE bays (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  lab_id INT NOT NULL,
-  code VARCHAR(32) NOT NULL,
-  capacity INT NOT NULL CHECK (capacity > 0),
-  UNIQUE (lab_id, code),
-  FOREIGN KEY (lab_id) REFERENCES labs(id)
-) ENGINE=InnoDB;
+CREATE TABLE `bays` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `lab_id` int NOT NULL,
+  `code` varchar(32) NOT NULL,
+  `capacity` int NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `lab_id` (`lab_id`,`code`),
+  CONSTRAINT `bays_ibfk_1` FOREIGN KEY (`lab_id`) REFERENCES `labs` (`id`),
+  CONSTRAINT `bays_chk_1` CHECK ((`capacity` > 0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE categories (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  name VARCHAR(80) NOT NULL UNIQUE
-) ENGINE=InnoDB;
+CREATE TABLE `categories` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `name` varchar(80) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE equipment (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  bay_id INT NOT NULL,
-  category_id INT NOT NULL,
-  name VARCHAR(120) NOT NULL,
-  description TEXT,
-  specifications TEXT,
-  stock INT NOT NULL CHECK (stock >= 0),
-  FOREIGN KEY (bay_id) REFERENCES bays(id),
-  FOREIGN KEY (category_id) REFERENCES categories(id)
-) ENGINE=InnoDB;
+CREATE TABLE `equipment` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `bay_id` int NOT NULL,
+  `category_id` int NOT NULL,
+  `name` varchar(120) NOT NULL,
+  `description` text,
+  `specifications` text,
+  `stock` int NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `bay_id` (`bay_id`),
+  KEY `category_id` (`category_id`),
+  CONSTRAINT `equipment_ibfk_1` FOREIGN KEY (`bay_id`) REFERENCES `bays` (`id`),
+  CONSTRAINT `equipment_ibfk_2` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`),
+  CONSTRAINT `equipment_chk_1` CHECK ((`stock` >= 0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE availability_windows (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  equipment_id INT NOT NULL,
-  weekday_iso TINYINT NOT NULL CHECK (weekday_iso BETWEEN 1 AND 7),
-  opens TIME NOT NULL,
-  closes TIME NOT NULL,
-  UNIQUE (equipment_id, weekday_iso, opens),
-  FOREIGN KEY (equipment_id) REFERENCES equipment(id),
-  CHECK (opens >= '00:00:00' AND opens < closes AND closes <= '24:00:00')
-) ENGINE=InnoDB;
+CREATE TABLE `availability_windows` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `equipment_id` int NOT NULL,
+  `weekday_iso` tinyint NOT NULL,
+  `opens` time NOT NULL,
+  `closes` time NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `equipment_id` (`equipment_id`,`weekday_iso`,`opens`),
+  CONSTRAINT `availability_windows_ibfk_1` FOREIGN KEY (`equipment_id`) REFERENCES `equipment` (`id`),
+  CONSTRAINT `availability_windows_chk_1` CHECK ((`weekday_iso` between 1 and 7)),
+  CONSTRAINT `availability_windows_chk_2` CHECK (((`opens` >= _utf8mb4'00:00:00') and (`opens` < `closes`) and (`closes` <= _utf8mb4'24:00:00')))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- API transactions must lock borrower and lab rows before checking
--- overlaps, peak stock and bay/lab capacity or editing availability.
-CREATE TABLE loans (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  borrower_id BIGINT NOT NULL,
-  equipment_id INT NOT NULL,
-  quantity INT NOT NULL CHECK (quantity > 0),
-  pickup_at DATETIME NOT NULL,
-  due_at DATETIME NOT NULL,
-  picked_up_at DATETIME,
-  returned_at DATETIME,
-  status ENUM('Upcoming','Active','Returned','Cancelled') NOT NULL DEFAULT 'Upcoming',
-  INDEX borrower_schedule (borrower_id, status, pickup_at, due_at),
-  INDEX item_schedule (equipment_id, status, pickup_at, due_at),
-  FOREIGN KEY (borrower_id) REFERENCES users(id),
-  FOREIGN KEY (equipment_id) REFERENCES equipment(id),
-  CHECK (pickup_at < due_at),
-  CHECK ((status IN ('Upcoming','Cancelled') AND picked_up_at IS NULL AND returned_at IS NULL)
-      OR (status = 'Active' AND picked_up_at IS NOT NULL AND returned_at IS NULL)
-      OR (status = 'Returned' AND picked_up_at IS NOT NULL AND returned_at IS NOT NULL
-          AND returned_at >= picked_up_at))
-) ENGINE=InnoDB;
+CREATE TABLE `loans` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `borrower_id` bigint NOT NULL,
+  `equipment_id` int NOT NULL,
+  `quantity` int NOT NULL,
+  `pickup_at` datetime NOT NULL,
+  `due_at` datetime NOT NULL,
+  `picked_up_at` datetime DEFAULT NULL,
+  `returned_at` datetime DEFAULT NULL,
+  `status` enum('Upcoming','Active','Returned','Cancelled') NOT NULL DEFAULT 'Upcoming',
+  PRIMARY KEY (`id`),
+  KEY `borrower_schedule` (`borrower_id`,`status`,`pickup_at`,`due_at`),
+  KEY `item_schedule` (`equipment_id`,`status`,`pickup_at`,`due_at`),
+  CONSTRAINT `loans_ibfk_1` FOREIGN KEY (`borrower_id`) REFERENCES `users` (`id`),
+  CONSTRAINT `loans_ibfk_2` FOREIGN KEY (`equipment_id`) REFERENCES `equipment` (`id`),
+  CONSTRAINT `loans_chk_1` CHECK ((`quantity` > 0)),
+  CONSTRAINT `loans_chk_2` CHECK ((`pickup_at` < `due_at`)),
+  CONSTRAINT `loans_chk_3` CHECK ((((`status` in (_utf8mb4'Upcoming',_utf8mb4'Cancelled')) and (`picked_up_at` is null) and (`returned_at` is null)) or ((`status` = _utf8mb4'Active') and (`picked_up_at` is not null) and (`returned_at` is null)) or ((`status` = _utf8mb4'Returned') and (`picked_up_at` is not null) and (`returned_at` is not null) and (`returned_at` >= `picked_up_at`))))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- Schedule one reminder per recipient and event, one hour in advance.
-CREATE TABLE notifications (
-  loan_id BIGINT NOT NULL,
-  recipient_id BIGINT NOT NULL,
-  event_type ENUM('pickup','return') NOT NULL,
-  send_at DATETIME NOT NULL,
-  sent_at DATETIME,
-  PRIMARY KEY (loan_id, recipient_id, event_type),
-  INDEX pending_notifications (sent_at, send_at),
-  FOREIGN KEY (loan_id) REFERENCES loans(id),
-  FOREIGN KEY (recipient_id) REFERENCES users(id)
-) ENGINE=InnoDB;
+CREATE TABLE `notifications` (
+  `loan_id` bigint NOT NULL,
+  `recipient_id` bigint NOT NULL,
+  `event_type` enum('pickup','return') NOT NULL,
+  `send_at` datetime NOT NULL,
+  `sent_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`loan_id`,`recipient_id`,`event_type`),
+  KEY `pending_notifications` (`sent_at`,`send_at`),
+  KEY `recipient_id` (`recipient_id`),
+  CONSTRAINT `notifications_ibfk_1` FOREIGN KEY (`loan_id`) REFERENCES `loans` (`id`),
+  CONSTRAINT `notifications_ibfk_2` FOREIGN KEY (`recipient_id`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-INSERT INTO roles (id,name) VALUES (1,'Student'),(2,'Lab Attendant'),(3,'Administrator');
-INSERT INTO labs (id,name,capacity) VALUES
-  (1,'Electronics Lab',10),(2,'Robotics Lab',8),(3,'Fabrication Lab',6),(4,'Media Lab',10);
-INSERT INTO categories (id,name) VALUES
-  (1,'Electronics'),(2,'Robotics'),(3,'Fabrication'),(4,'Media');
+CREATE TABLE `login_limits` (
+  `email_key` char(64) NOT NULL,
+  `tries` int unsigned NOT NULL,
+  `until_at` datetime NOT NULL,
+  PRIMARY KEY (`email_key`),
+  KEY `until_at` (`until_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- Rankings count loan records with status Active or Returned, grouped
--- by borrower_id or equipment_id. No duplicate analytics table is needed.
+CREATE TABLE `first_admin_invite` (
+  `id` tinyint NOT NULL,
+  `email` varchar(254) NOT NULL,
+  `key_hash` char(64) NOT NULL,
+  `expires_at` datetime NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

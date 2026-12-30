@@ -71,7 +71,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
 
   int available(RecordMap item) {
     if (start.isBefore(dayAt(item['openingHour'])) ||
-        end.isAfter(dayAt(item['closingHour']))) return 0;
+        end.isAfter(dayAt(item['closingHour']))) {
+      return 0;
+    }
 
     final lab = DemoData.getLab(item['labId']);
     final busy = DemoData.loans.where(overlaps).toList();

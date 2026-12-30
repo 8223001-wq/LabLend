@@ -1,3 +1,4 @@
+import 'screens/session.dart';
 import 'package:flutter/material.dart';
 import 'screens/welcome_screen.dart';
 
@@ -15,11 +16,11 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2DD4BF),
+          seedColor: const Color(0xFF803E63),
         ),
         useMaterial3: true,
       ),
-      home: const WelcomeScreen(),
+      home: const SessionGate(welcome: WelcomeScreen()),
     );
   }
 }
